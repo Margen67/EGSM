@@ -1327,6 +1327,12 @@ namespace ShaderLib
 
 	Define_method_Hook(KeyValues*, CMaterial_InitializeShader, void*, KeyValues& keyValues, KeyValues& patchKeyValues, int nFindContext)
 	{
+		// The SDK's KeyValues is not compatible with the older engine's (see g_bLegacyEngine).
+		if (g_bLegacyEngine)
+		{
+			return CMaterial_InitializeShader_trampoline()(_this, keyValues, patchKeyValues, nFindContext);
+		}
+
 		auto v = keyValues.FindKey("EGSMShader");
 
 		if (v)
