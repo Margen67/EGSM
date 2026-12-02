@@ -181,6 +181,7 @@ namespace ShaderLib
 	{
 		CMatRenderContextPtr pRenderContext(g_pMaterialSystem);
 	
+		if (!LUA->IsType(1, GarrysMod::Lua::Type::String) || !LUA->IsType(2, GarrysMod::Lua::Type::String)) { LUA->ThrowError("texture names must be strings"); }
 		const char* name_color = LUA->GetString(1); // color tex
 		ITexture* color_tex = g_pMaterialSystem->FindTexture(name_color, TEXTURE_GROUP_RENDER_TARGET);
 		if (!color_tex || color_tex->IsError()) { LUA->ThrowError("provided color texture doens't exist"); }
@@ -1058,8 +1059,8 @@ namespace ShaderLib
 
 		ITexture** rts = refl ? u->Shader->rts_refl : u->Shader->rts;
 
-		const char* name = LUA->GetString(3);
-		if (!name)
+		const char* name = LUA->IsType(3, GarrysMod::Lua::Type::String) ? LUA->GetString(3) : nullptr;
+		if (!name || !*name)
 		{
 			if (rts[ind])
 			{
