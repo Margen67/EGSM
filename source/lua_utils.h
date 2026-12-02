@@ -42,3 +42,11 @@ lua_Debug* luau_getcallinfo(GarrysMod::Lua::ILuaBase* LUA);
 #define LUAUPushConst(p, ns, n) LUA->PushNumber(ns##n); LUA->SetField(-2, p###n);
 #define LUAUPushConstMan(n, v) LUA->PushNumber(v); LUA->SetField(-2, n);
 #define ShaderLibError(e) LUA->PushString("ShaderLib: "##e);LUA->Error();
+
+// Failures while the module initialises are C++ exceptions: a Lua error raised there (ShaderLibError)
+// unwinds through frames that cannot catch it and terminates the game.
+struct ShaderLibInitFailure
+{
+	const char* what;
+};
+#define ShaderLibInitError(e) { ConColorMsg(Color(255, 100, 100, 255), "ShaderLib: %s\n", e); throw ShaderLibInitFailure{ e }; }

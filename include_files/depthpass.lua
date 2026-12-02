@@ -5,6 +5,9 @@ local depthWriteMat = CreateMaterial( "egsm/depthmat", "DepthWrite", {
 } )
 local fixResolvedfullframedepthMat
 
+-- Debugging aid for the water/flicker problem: 1 skips the depth render, 2 skips the resolved depth fix, 3 skips both.
+local skipCV = CreateClientConVar("egsm_depthpass_skip", "0", false, false, "EGSM debug: 1 = skip the depth render, 2 = skip the resolved depth fix, 3 = skip both")
+
 local bDepthPass = false
 local halo = {}
 local render = render
@@ -61,38 +64,44 @@ local rClearDepth = render.ClearDepth
 local resolvedDepthRT = render.GetResolvedFullFrameDepth()
 local function PreDrawEffectsHK() 
 	if bDepthPass then return end
-	bDepthPass = true
-	
-	halo.Render = dummyFn
-	
-	MaterialOverride( depthWriteMat )
-	BrushMaterialOverride( depthWriteMat )
-	WorldMaterialOverride( depthWriteMat )
-	ModelMaterialOverride( depthWriteMat )
-	
-	BeginDepthPass()
-		rClear(0,0,0,0) 
-		
-		rClear(0,0,0,0)
-		
-		rClear(0,0,0,0) 
+	local skip = skipCV:GetInt()
 
-		RenderView()
-	EndDepthPass()
+	if skip % 2 == 0 then
+		bDepthPass = true
+		
+		halo.Render = dummyFn
+		
+		MaterialOverride( depthWriteMat )
+		BrushMaterialOverride( depthWriteMat )
+		WorldMaterialOverride( depthWriteMat )
+		ModelMaterialOverride( depthWriteMat )
+		
+		BeginDepthPass()
+			rClear(0,0,0,0) 
+			
+			rClear(0,0,0,0)
+			
+			rClear(0,0,0,0) 
 
-	MaterialOverride(MatMaterialOverride)
-	BrushMaterialOverride(MatBrushMaterialOverride)
-	WorldMaterialOverride(MatWorldMaterialOverride)
-	ModelMaterialOverride(MatModelMaterialOverride)
+			RenderView()
+		EndDepthPass()
+
+		MaterialOverride(MatMaterialOverride)
+		BrushMaterialOverride(MatBrushMaterialOverride)
+		WorldMaterialOverride(MatWorldMaterialOverride)
+		ModelMaterialOverride(MatModelMaterialOverride)
+		
+		halo.Render = hRender
+		bDepthPass = false
+	end
 	
-	halo.Render = hRender
-	bDepthPass = false
-	
-	render.PushRenderTarget(resolvedDepthRT)
-		render.Clear(0,0,0,0, true, true)
-		render.SetMaterial(fixResolvedfullframedepthMat)
-		render.DrawScreenQuad()
-	render.PopRenderTarget()
+	if skip < 2 then
+		render.PushRenderTarget(resolvedDepthRT)
+			render.Clear(0,0,0,0, true, true)
+			render.SetMaterial(fixResolvedfullframedepthMat)
+			render.DrawScreenQuad()
+		render.PopRenderTarget()
+	end
 end
 
 local zero_vec = Vector(0,0,0)

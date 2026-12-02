@@ -269,6 +269,10 @@ GMOD_MODULE_OPEN()
 		Menu_Init(LUA);
 		error = InstallHooks();
 	}
+	catch (const ShaderLibInitFailure& failure)
+	{
+		error = failure.what;
+	}
 	catch (...)
 	{
 		// ShaderLibError pushed its message before raising the error.

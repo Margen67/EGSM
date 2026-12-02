@@ -1387,12 +1387,12 @@ namespace ShaderLib
 		static Color msgc(100, 255, 100,  255);
 		ConColorMsg(msgc, "ShaderLib\n"); 
 		
-		if (!LoadModuleInterface("materialsystem", "MaterialSystemHardwareConfig012", NULL, (void**)&g_pHardwareConfig)) { ShaderLibError("MaterialSystemHardwareConfig012 == NULL"); }
-		if (g_pHardwareConfig->GetDXSupportLevel() < 90) { ShaderLibError("Unsupported DirectX version(dxlevel<90)"); };
-		if (!LoadModuleInterface("materialsystem", "ShaderSystem002", NULL, (void**)&g_pSLShaderSystem)) { ShaderLibError("IShaderSystem == NULL"); }
-		if (!LoadModuleInterface("materialsystem", "VMaterialSystemConfig002", NULL, (void**)&g_pConfig)) { ShaderLibError("VMaterialSystemConfig002 == NULL"); }
-		if (!LoadModuleInterface("materialsystem", MATERIAL_SYSTEM_INTERFACE_VERSION, NULL, (void**)&g_pMaterialSystem)) { ShaderLibError("VMaterialSystem == NULL"); }
-		if (!LoadModuleInterface("studiorender", STUDIO_RENDER_INTERFACE_VERSION, NULL, (void**)&g_pStudioRender)) { ShaderLibError("IStudioRender == NULL"); }
+		if (!LoadModuleInterface("materialsystem", "MaterialSystemHardwareConfig012", NULL, (void**)&g_pHardwareConfig)) { ShaderLibInitError("MaterialSystemHardwareConfig012 == NULL"); }
+		if (g_pHardwareConfig->GetDXSupportLevel() < 90) { ShaderLibInitError("Unsupported DirectX version(dxlevel<90)"); };
+		if (!LoadModuleInterface("materialsystem", "ShaderSystem002", NULL, (void**)&g_pSLShaderSystem)) { ShaderLibInitError("IShaderSystem == NULL"); }
+		if (!LoadModuleInterface("materialsystem", "VMaterialSystemConfig002", NULL, (void**)&g_pConfig)) { ShaderLibInitError("VMaterialSystemConfig002 == NULL"); }
+		if (!LoadModuleInterface("materialsystem", MATERIAL_SYSTEM_INTERFACE_VERSION, NULL, (void**)&g_pMaterialSystem)) { ShaderLibInitError("VMaterialSystem == NULL"); }
+		if (!LoadModuleInterface("studiorender", STUDIO_RENDER_INTERFACE_VERSION, NULL, (void**)&g_pStudioRender)) { ShaderLibInitError("IStudioRender == NULL"); }
 
 		g_pShaderShadow = (IShaderShadow*)(g_pMaterialSystem->QueryInterface(SHADERSHADOW_INTERFACE_VERSION));
 		g_pShaderApi = (IShaderAPI*)(g_pMaterialSystem->QueryInterface(SHADERAPI_INTERFACE_VERSION));
@@ -1401,19 +1401,19 @@ namespace ShaderLib
 		SourceSDK::FactoryLoader icvar_loader("vstdlib");
 		g_pCVar = icvar_loader.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
 
-		if (!g_pShaderShadow) { ShaderLibError("IShaderShadow == NULL"); }
-		if (!g_pShaderDevice) { ShaderLibError("IShaderDevice == NULL"); }
-		if (!g_pShaderApi) { ShaderLibError("IShaderAPI == NULL"); }
-		if (!g_pCVar) { ShaderLibError("g_pCVar == NULL"); }
+		if (!g_pShaderShadow) { ShaderLibInitError("IShaderShadow == NULL"); }
+		if (!g_pShaderDevice) { ShaderLibInitError("IShaderDevice == NULL"); }
+		if (!g_pShaderApi) { ShaderLibInitError("IShaderAPI == NULL"); }
+		if (!g_pCVar) { ShaderLibInitError("g_pCVar == NULL"); }
 
 		auto shaderapidx = GetModuleHandle("shaderapidx9.dll");
-		if (!shaderapidx) { ShaderLibError("shaderapidx9.dll == NULL\n"); }
+		if (!shaderapidx) { ShaderLibInitError("shaderapidx9.dll == NULL\n"); }
 
 		auto materialsystemdll = GetModuleHandle("materialsystem.dll");
-		if (!materialsystemdll) { ShaderLibError("materialsystem.dll == NULL\n"); }
+		if (!materialsystemdll) { ShaderLibInitError("materialsystem.dll == NULL\n"); }
 
 		auto studiorenderdll = GetModuleHandle("studiorender.dll");
-		if (!studiorenderdll) { ShaderLibError("studiorender.dll == NULL\n"); }
+		if (!studiorenderdll) { ShaderLibInitError("studiorender.dll == NULL\n"); }
 
 		auto d3dx9_40 = GetModuleHandle("D3DX9_40.dll");
 		if (!d3dx9_40)
@@ -1421,7 +1421,7 @@ namespace ShaderLib
 			d3dx9_40 = GetModuleHandle("D3DX9_42.dll");
 			if (!d3dx9_40)
 			{
-				ShaderLibError("D3DX9_40.dll == NULL\nD3DX9_42.dll == NULL\n");
+				ShaderLibInitError("D3DX9_40.dll == NULL\nD3DX9_42.dll == NULL\n");
 			}
 		}
 
@@ -1433,7 +1433,7 @@ namespace ShaderLib
 
 				R_StudioSetupSkinAndLighting_decl R_StudioSetupSkinAndLighting = (R_StudioSetupSkinAndLighting_decl)ScanSign(studiorenderdll, sign, sizeof(sign) - 1);
 
-			if (!R_StudioSetupSkinAndLighting) { ShaderLibError("R_StudioSetupSkinAndLighting == NULL\n"); return 0; }
+			if (!R_StudioSetupSkinAndLighting) { ShaderLibInitError("R_StudioSetupSkinAndLighting == NULL\n"); return 0; }
 
 			Setup_Hook(R_StudioSetupSkinAndLighting, R_StudioSetupSkinAndLighting)
 		}
@@ -1445,12 +1445,12 @@ namespace ShaderLib
 				HOOK_SIGN_x32("55 8B EC 8B 45 08 83 EC 10 8B 40 0C 90 C1 E8 03 A8 01 74 04 B0 01 C9 C3 8B 45 08 53 56 8B 40 0C 90 A8 C0 8B 45 08")
 
 				CShaderManager_CreateVertexShader_decl CShaderManager_CreateVertexShader = (CShaderManager_CreateVertexShader_decl)ScanSign(shaderapidx, sign, sizeof(sign) - 1);
-			if (!CShaderManager_CreateVertexShader) { ShaderLibError("CShaderManager::SetVertexShader == NULL\n"); return 0; }
+			if (!CShaderManager_CreateVertexShader) { ShaderLibInitError("CShaderManager::SetVertexShader == NULL\n"); return 0; }
 
 			Setup_Hook(CShaderManager_CreateVertexShader, CShaderManager_CreateVertexShader)
 				g_pShaderShadow->SetVertexShader("HEREHEREHEREHERE", 1010);
 			//CShaderManager_CreateVertexShader_hook.Disable();
-			if (!g_pShaderManager) { ShaderLibError("g_pShaderManager == NULL\n"); return 0; }
+			if (!g_pShaderManager) { ShaderLibInitError("g_pShaderManager == NULL\n"); return 0; }
 
 #ifdef WIN64
 			{
@@ -1460,23 +1460,23 @@ namespace ShaderLib
 
 				static const char sign[] = "BA E1 0D 74 5E 48 89 1D ?? ?? ?? ??";
 				auto ptr = ScanSign(shaderapidx, sign, sizeof(sign) - 1);
-				if (!ptr) { ShaderLibError("g_pD3D9Device sig == NULL\n"); }
+				if (!ptr) { ShaderLibInitError("g_pD3D9Device sig == NULL\n"); }
 
 				auto offset = ((uint32_t*)ptr)[2];
 				m_pD3DDevice = *(IDirect3DDevice9**)((char*)ptr + offset + 12);
-				if (!m_pD3DDevice) { ShaderLibError("m_pD3DDevice == NULL\n"); }
+				if (!m_pD3DDevice) { ShaderLibInitError("m_pD3DDevice == NULL\n"); }
 			}
 #endif
 
 		}
 
 		D3DXCompileShader = (D3DXCompileShaderDecl*)GetProcAddress(d3dx9_40, "D3DXCompileShader");
-		if (!D3DXCompileShader) { ShaderLibError("D3DXCompileShader == NULL\n"); return 0; }
+		if (!D3DXCompileShader) { ShaderLibInitError("D3DXCompileShader == NULL\n"); return 0; }
 
 		g_pCShaderSystem = (CShaderSystem*)g_pSLShaderSystem;
 
 		auto clientdll = GetModuleHandle("client.dll");
-		if (!clientdll) { ShaderLibError("client.dll == NULL\n"); }
+		if (!clientdll) { ShaderLibInitError("client.dll == NULL\n"); }
 
 		{
 			static const char sign[] =
@@ -1484,7 +1484,7 @@ namespace ShaderLib
 				HOOK_SIGN_x64("40 56 48 83 EC 30 48 8B F1 48 8B ? ? ? ? ? 48 8B 01 FF 50 58 84 C0 0F 84 ? ? ? ? 48 8B ? ? ? ? ? 48 89 5C 24 40 48 89 6C 24 48 48 89 7C 24 50 8B A9 0C 10 00 00 4C 89 74 24 58 85 ED 74 24 C7")
 
 				void* DepthPass = ScanSign(clientdll, sign, sizeof(sign) - 1);
-			if (!DepthPass) { ShaderLibError("CBaseWorldView::SSAO_DepthPass == NULL\n"); return 0; }
+			if (!DepthPass) { ShaderLibInitError("CBaseWorldView::SSAO_DepthPass == NULL\n"); return 0; }
 			Setup_Hook(CBaseWorldView_SSAO_DepthPass, DepthPass);
 
 			
@@ -1497,7 +1497,7 @@ namespace ShaderLib
 				HOOK_SIGN_x64("4C 8B DC 55 49 8D AB ? ? ? ? 48 81 EC ? ? ? ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 85 ? ? ? ? 49 89 7B E8 4D 89 63 E0 4C 8B E2 4D 89 6B D8 4C 8B E9 48 8B 0D ? ? ? ? 4D 89 73 D0 41 0F 29 73 B8 8B 81 0C 10 00 00|48 8B C4 55 48 8D A8 ? ? ? ? 48 81 EC ? ? ? ? 48 89 58 08 48 8B DA 48 89 70 F0 48 89 78 E8 4C 89 68 D8 4C 89 78 C8 4C 8B F9 48 8B 0D ? ? ? ? 8B B1 0C 10 00 00 89 74 24 30 85 F6 74 24 C7 44 24 28 04 00 00 00 4C 8D 0D ? ? ? ? 45 33 C0 C6 44 24 20 00 48 8D 15 ? ? ? ? FF 15 ? ? ? ? 48 8B 0D ? ? ? ? 48 8B 01 FF 90 10 03 00 00 48 89 44 24 38 48 8B F8 48 85 C0 74 08 48 8B 00 48 8B CF FF 10 4C 8D 4D 10 41 B8 00 04 00 00 48 8B D3 49 8B CF E8 ? ? ? ?")
 			
 			void* CClientShadowMgr_ComputeShadowDepthTextures = ScanSign(clientdll, sign, sizeof(sign) - 1);
-			if (!CClientShadowMgr_ComputeShadowDepthTextures) { ShaderLibError("CClientShadowMgr::ComputeShadowDepthTextures == NULL\n"); return 0; }
+			if (!CClientShadowMgr_ComputeShadowDepthTextures) { ShaderLibInitError("CClientShadowMgr::ComputeShadowDepthTextures == NULL\n"); return 0; }
 			Setup_Hook(CClientShadowMgr_ComputeShadowDepthTextures, CClientShadowMgr_ComputeShadowDepthTextures);
 		}
 		
@@ -1511,7 +1511,7 @@ namespace ShaderLib
 				//HOOK_SIGN_x64("48 89 4C 24 08 56 41 55 41 56 48 83 EC 60 41 0F B6 00 49 8B F0 24 E1 4C 8B EA 0C 21 41 88 00 83 3A FF 4C 8B 72 18 0F 84 ? ? ? ? 4D 85 F6 0F 84 ? ? ? ? 48 8B ? ? ? ? ? 48 8D ? ? ? ? ? FF 50 68 F7 D8 0F B6 06 1A C9 24")
 			
 			void* CViewRender_DetermineWaterRenderInfo = ScanSign(clientdll, sign, sizeof(sign) - 1);
-			if (!CViewRender_DetermineWaterRenderInfo) { ShaderLibError("CViewRender::DetermineWaterRenderInfo == NULL\n"); return 0; }
+			if (!CViewRender_DetermineWaterRenderInfo) { ShaderLibInitError("CViewRender::DetermineWaterRenderInfo == NULL\n"); return 0; }
 			Setup_Hook(CViewRender_DetermineWaterRenderInfo, CViewRender_DetermineWaterRenderInfo);
 		}
 
@@ -1523,7 +1523,7 @@ namespace ShaderLib
 
 
 				void* CSkyboxView_Draw = ScanSign(clientdll, sign, sizeof(sign) - 1);
-			if (!CSkyboxView_Draw) { ShaderLibError("CSkyboxView_Draw == NULL\n"); return 0; }
+			if (!CSkyboxView_Draw) { ShaderLibInitError("CSkyboxView_Draw == NULL\n"); return 0; }
 			Setup_Hook(CSkyboxView_Draw, CSkyboxView_Draw);
 		}
 
@@ -1535,7 +1535,7 @@ namespace ShaderLib
 				HOOK_SIGN_CHROMIUM_x64("48 89 5C 24 18 48 89 6C 24 20 56 48 83 EC 20 49 8B E8 4C 8B CA 48 8B F1 48 85 D2 75 23 48 39 15 ? ? ? ? 0F 84 ? ? ? ? 48 8D 0D ? ? ? ? FF 15 ? ? ? ? 48 8B 1D ? ? ? ? EB 12 48 8B 02 49 8B C9 48 8B D5 FF 90 A8 01 00 00 48 8B D8 48 8B 03 48 8B CB")
 
 				void* Bind = ScanSign(materialsystemdll, sign, sizeof(sign) - 1);
-			if (!Bind) { ShaderLibError("CMatRenderContextBase::Bind == NULL\n"); return 0; }
+			if (!Bind) { ShaderLibInitError("CMatRenderContextBase::Bind == NULL\n"); return 0; }
 			Setup_Hook(CMatRenderContextBase_Bind, Bind);
 		}
 		
@@ -1544,7 +1544,7 @@ namespace ShaderLib
 				HOOK_SIGN_CHROMIUM_x32("55 8B EC 81 EC 28 07 00 00 53 56 8B F1 8B ? ? ? ? ? 57 89 75 F8 8B 01 FF 90 A8 01 00 00 8B 7D 08 33 DB 8B CF 89 45 E0 89 7D EC 89 5D E8 E8 ? ? ? ? 8B C8 85 C9 75 1C")
 				HOOK_SIGN_CHROMIUM_x64("40 53 55 56 57 41 54 41 56 41 57 48 81 EC 90 0B 00 00 48 8B ? ? ? ? ? 48 33 C4 48 89 84 24 70 0B 00 00 4C 8B F1 44 89 4C 24 44 48 8B ? ? ? ? ? 45 8B E1 4C 89 44 24 58 4C 8B FA 48 8B 01 FF 90 50 03 00 00 49 8B CF 4C 89 7C 24 48 48 89 44 24 50 33|44 89 4C 24 20 4C 89 44 24 18 53 55 56 57 41 54 41 56 41 57 48 81 EC 60 0B 00 00 4C 8B F9 45 8B E1 48 8B 0D ? ? ? ? 4C 8B F2 48 8B 01 FF 90 30 03 00 00 49 8B CE 4C 89 74 24 40 48 89 44 24 48 33 ED E8 ? ? ? ? 48 85 C0 75 21")
 			void* Bind = ScanSign(materialsystemdll, sign, sizeof(sign) - 1);
-			if (!Bind) { ShaderLibError("CMaterial::InitializeShader == NULL\n"); return 0; }
+			if (!Bind) { ShaderLibInitError("CMaterial::InitializeShader == NULL\n"); return 0; }
 			Setup_Hook(CMaterial_InitializeShader, Bind);
 		}
 
@@ -1553,7 +1553,7 @@ namespace ShaderLib
 			//	HOOK_SIGN_CHROMIUM_x32("55 8B EC 56 8B F1 8B 4E 18 85 C9 74 46 8B 46 28 85 C0 74 0B 8B 00 85 C0 74 05 8B 40 08 EB 02 33 C0 A8 04 75 3C 8B 01 FF 10 8B 86 80 00 00 00 33 ? ? ? ? ? 8B")
 			//
 			//void* CMaterial_DrawMesh = ScanSign(materialsystemdll, sign, sizeof(sign) - 1);
-			//if (!CMaterial_DrawMesh) { ShaderLibError("CMaterial::DrawMesh == NULL\n"); return 0; }
+			//if (!CMaterial_DrawMesh) { ShaderLibInitError("CMaterial::DrawMesh == NULL\n"); return 0; }
 			//Setup_Hook(CMaterial_DrawMesh, CMaterial_DrawMesh);
 		}
 
