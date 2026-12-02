@@ -257,24 +257,28 @@ GMOD_MODULE_OPEN()
 
 	Color msgc(100, 255, 100, 255);
 	ConColorMsg(msgc, "-----EGSM Loading-----\n");
-	Menu_Init(LUA);
-
 	/*
 	* gmod13_open is extern "C": nothing may propagate out of it. A C++ exception (or a Lua error
-	* raised by ThrowError, which unwinds the same way) escaping here terminates the process, which
-	* is how an unsupported client binary used to crash the game at startup. Report and return.
+	* raised by ThrowError / Error, which unwinds the same way) escaping here terminates the
+	* process, which is how an unsupported game binary used to crash the game at startup. Report
+	* the reason, undo every hook made so far and return.
 	*/
 	const char* error = "unexpected exception";
 	try
 	{
+		Menu_Init(LUA);
 		error = InstallHooks();
 	}
 	catch (...)
 	{
+		// ShaderLibError pushed its message before raising the error.
+		if (LUA->Top() > 0 && LUA->IsType(-1, GarrysMod::Lua::Type::String))
+			error = LUA->GetString(-1);
 	}
 
 	if (error)
 	{
+		DisableRegisteredHooks();
 		Color errc(255, 100, 100, 255);
 		ConColorMsg(errc, "EGSM: not active: %s\n", error);
 	}

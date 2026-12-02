@@ -15,6 +15,9 @@ bool GetLibraryInfo(const void* handle, DynLibInfo& lib);
 // builds of the game do not export (CommandLine, StackToolsNotify_LoadedLibrary).
 bool LoadModuleInterface(const char* module, const char* version, void* unused, void** out);
 void* ScanSign(const void* handle, const char* sig, size_t len, const void* start = NULL);
+// Every hook made with Setup_Hook is remembered, so a failed initialisation can undo them all.
+void RegisterHook(Detouring::Hook* hook);
+void DisableRegisteredHooks();
 
 #define GetVTable(ptr) ((void***)ptr)[0]
 
@@ -46,6 +49,7 @@ void* ScanSign(const void* handle, const char* sig, size_t len, const void* star
 	Detouring::Hook::Target target(reinterpret_cast<void*>(targ)); \
 	name##_hook.Create(target, name##_detour); \
 	name##_hook.Enable(); \
+	RegisterHook(&name##_hook); \
 }
 
 #define HOOK_SIGN(x) x;

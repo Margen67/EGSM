@@ -2,6 +2,25 @@
 #include <Windows.h>
 #include <scanning/symbolfinder.hpp>
 #include <detouring/hook.hpp>
+#include <vector>
+
+static std::vector<Detouring::Hook*>& RegisteredHooks()
+{
+	static std::vector<Detouring::Hook*> hooks;
+	return hooks;
+}
+
+void RegisterHook(Detouring::Hook* hook)
+{
+	RegisteredHooks().push_back(hook);
+}
+
+void DisableRegisteredHooks()
+{
+	for (auto* hook : RegisteredHooks())
+		hook->Disable();
+	RegisteredHooks().clear();
+}
 
 bool GetLibraryInfo(const void* handle, DynLibInfo& lib)
 {
