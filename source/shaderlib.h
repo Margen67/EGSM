@@ -345,7 +345,6 @@ namespace ShaderLib
 
 		RetValueType StdToValue(IShaderDynamicAPI* pShaderAPI, ShaderConstantP* param, IMaterialVar** params, int vsh)
 		{
-			auto pRenderContext = MS_GetRenderContext();
 			switch (param->Param)
 			{
 			case ShaderConstantP::EYE_POS:
