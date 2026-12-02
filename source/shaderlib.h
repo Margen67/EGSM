@@ -345,7 +345,7 @@ namespace ShaderLib
 
 		RetValueType StdToValue(IShaderDynamicAPI* pShaderAPI, ShaderConstantP* param, IMaterialVar** params, int vsh)
 		{
-			CMatRenderContextPtr pRenderContext(g_pMaterialSystem);
+			auto pRenderContext = MS_GetRenderContext();
 			switch (param->Param)
 			{
 			case ShaderConstantP::EYE_POS:
@@ -754,6 +754,7 @@ namespace ShaderLib
 
 			}
 			auto pMatRenderContext = MS_GetRenderContext();
+			auto pRenderContext = pMatRenderContext;
 
 			bool isWaterPass = false;
 			auto rt = pMatRenderContext->GetRenderTarget();
