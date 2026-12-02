@@ -10,6 +10,8 @@ jobs:
   build:
     name: x86-64 (chromium, ${{ matrix.vsver }})
     runs-on: ${{ matrix.runs-on }}
+    env:
+      POWERSHELL_TELEMETRY_OPTOUT: 1
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +34,17 @@ jobs:
           ref: x86-64-support-sourcesdk
           submodules: recursive
           path: garrysmod_common
+
+      # danielga/minhook's sources start with a UTF-8 BOM, which the C compiler rejects when a
+      # header is the first thing in a translation unit ("expected '(' to follow").
+      - name: Strip BOMs from minhook sources
+        run: |-
+          Get-ChildItem garrysmod_common\detouring\minhook\src -Include *.h,*.c -Recurse | ForEach-Object {
+            $bytes = [IO.File]::ReadAllBytes($_.FullName)
+            if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+              [IO.File]::WriteAllBytes($_.FullName, $bytes[3..($bytes.Length - 1)])
+            }
+          }
 
       - name: Install premake5
         run: |-
