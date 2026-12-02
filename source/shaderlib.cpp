@@ -1400,6 +1400,9 @@ namespace ShaderLib
 		// Âûáðàí îñíîâíîé ìåòîä ïåðåãðóçêè êîíñòðóêòîðà îáúåêòà SourceSDK::FactoryLoader è óáðàíà ñòàòè÷åñêàÿ òèïèçàöèÿ
 		SourceSDK::FactoryLoader icvar_loader("vstdlib");
 		g_pCVar = icvar_loader.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
+		// Some branches (dev) only provide the older version. The functions used here (FindVar)
+		// sit at the same place in both.
+		if (!g_pCVar) { g_pCVar = icvar_loader.GetInterface<ICvar>("VEngineCvar004"); }
 
 		if (!g_pShaderShadow) { ShaderLibInitError("IShaderShadow == NULL"); }
 		if (!g_pShaderDevice) { ShaderLibInitError("IShaderDevice == NULL"); }

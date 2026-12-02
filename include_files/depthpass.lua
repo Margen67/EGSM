@@ -5,8 +5,8 @@ local depthWriteMat = CreateMaterial( "egsm/depthmat", "DepthWrite", {
 } )
 local fixResolvedfullframedepthMat
 
--- Debugging aid for the water/flicker problem: 1 skips the depth render, 2 skips the resolved depth fix, 3 skips both.
-local skipCV = CreateClientConVar("egsm_depthpass_skip", "0", false, false, "EGSM debug: 1 = skip the depth render, 2 = skip the resolved depth fix, 3 = skip both")
+-- Debugging aid for the water/flicker problem (created in __INIT, once the Lua includes exist).
+local skipCV
 
 local bDepthPass = false
 local halo = {}
@@ -64,7 +64,7 @@ local rClearDepth = render.ClearDepth
 local resolvedDepthRT = render.GetResolvedFullFrameDepth()
 local function PreDrawEffectsHK() 
 	if bDepthPass then return end
-	local skip = skipCV:GetInt()
+	local skip = skipCV and skipCV:GetInt() or 0
 
 	if skip % 2 == 0 then
 		bDepthPass = true
@@ -108,6 +108,7 @@ local zero_vec = Vector(0,0,0)
 local min,max = zero_vec, zero_vec
 
 function shaderlib.__INIT()
+	skipCV = CreateClientConVar and CreateClientConVar("egsm_depthpass_skip", "0", false, false, "EGSM debug: 1 = skip the depth render, 2 = skip the resolved depth fix, 3 = skip both")
 	halo = halo
 	hRender = halo.Render
 	
