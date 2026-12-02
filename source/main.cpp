@@ -173,6 +173,84 @@ void luaL_closestate_detour(lua_State* L)
 	luaL_closestate_hk.GetTrampoline<luaL_closestate>()(L);
 }
 
+// Finds everything the hooks need and installs them. Returns the reason on failure, nullptr on
+// success. Nothing is hooked unless every address was found: a missing signature (the client
+// binary of another branch or update) must leave the game untouched, not half-hooked.
+static const char* InstallHooks()
+{
+	SourceSDK::FactoryLoader lua_shared_loader("lua_shared");
+	SourceSDK::FactoryLoader client_loader("client");
+
+	auto luaL_newstate_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "luaL_newstate");
+	auto luaL_loadbufferx_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "luaL_loadbufferx");
+	auto lua_close_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "lua_close");
+	if (!luaL_newstate_p || !luaL_loadbufferx_p || !lua_close_p)
+		return "lua_shared symbols not found";
+
+	/*
+	* Signatures of CLuaManager::Startup in client.dll ("Clientside Lua startup!"), one per known
+	* client binary, tried in order. 0x2A is a wildcard. Non-chromium builds have none.
+	*/
+	const std::vector<std::vector<uint8_t>> lua_initclf_signs
+#ifdef CHROMIUM
+#ifdef ARCHITECTURE_X86_64
+	{
+		// x86-64 branch: stack cookie in the prologue.
+		{
+			0x48, 0x89, 0x5C, 0x24, 0x2A, 0x48, 0x89, 0x74, 0x24, 0x2A, 0x57, 0x48,
+			0x83, 0xEC, 0x2A, 0x48, 0x8B, 0x05, 0x2A, 0x2A, 0x2A, 0x2A, 0x48, 0x33,
+			0xC4, 0x48, 0x89, 0x44, 0x24, 0x2A, 0x48, 0x8B, 0xF1
+		},
+		// dev branch (client.dll build of 2026-11-28): push rsi; sub rsp; mov rsi, rcx; lea rcx, [string]; call [import]
+		{
+			0x40, 0x56, 0x48, 0x83, 0xEC, 0x2A, 0x48, 0x8B, 0xF1, 0x48, 0x8D, 0x0D,
+			0x2A, 0x2A, 0x2A, 0x2A, 0xFF, 0x15, 0x2A, 0x2A, 0x2A, 0x2A, 0xE8
+		}
+	};
+#elif ARCHITECTURE_X86
+	{
+		{
+			0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2A, 0x53, 0x68, 0x2A, 0x2A, 0x2A, 0x2A,
+			0x8B, 0xD9, 0xFF, 0x15
+		}
+	};
+#endif
+#else
+	{
+	};
+#endif
+
+	void* lua_initclf = nullptr;
+	for (const auto& sign : lua_initclf_signs)
+	{
+		lua_initclf = reinterpret_cast<void*>(SymFinder.FindPattern(client_loader.GetModule(), sign.data(), sign.size()));
+		if (lua_initclf)
+			break;
+	}
+
+	if (!lua_initclf)
+		return "client.dll CLuaManager::Startup signature not found (this client binary is not supported)";
+
+	if (!luaL_newstate_hk.Create(reinterpret_cast<void*>(luaL_newstate_p), reinterpret_cast<void*>(&luaL_newstate_detour)))
+		return "unable to create detour for luaL_newstate";
+	if (!lua_loadbufferex_hk.Create(reinterpret_cast<void*>(luaL_loadbufferx_p), reinterpret_cast<void*>(&luaL_loadbufferex_detour)))
+		return "unable to create detour for luaL_loadbufferx";
+	if (!luaL_closestate_hk.Create(reinterpret_cast<void*>(lua_close_p), reinterpret_cast<void*>(&luaL_closestate_detour)))
+		return "unable to create detour for lua_close";
+	if (!lua_initcl_hk.Create(lua_initclf, reinterpret_cast<void*>(&lua_initcl_detour)))
+		return "unable to create detour for lua_initcl";
+
+	if (!luaL_closestate_hk.Enable())
+		return "unable to enable detour for lua_close";
+	if (!lua_initcl_hk.Enable())
+	{
+		luaL_closestate_hk.Disable();
+		return "unable to enable detour for lua_initcl";
+	}
+
+	return nullptr;
+}
+
 GMOD_MODULE_OPEN()
 {
 	g_pMenuLua = LUA->GetState();
@@ -182,87 +260,24 @@ GMOD_MODULE_OPEN()
 	Menu_Init(LUA);
 
 	/*
-	* Реализация фабричных загрузчиков для упрощения работы с модулями игры.
-	* Удобно и упрощает управление ресурсами.
+	* gmod13_open is extern "C": nothing may propagate out of it. A C++ exception (or a Lua error
+	* raised by ThrowError, which unwinds the same way) escaping here terminates the process, which
+	* is how an unsupported client binary used to crash the game at startup. Report and return.
 	*/
-	SourceSDK::FactoryLoader lua_shared_loader("lua_shared");
-	SourceSDK::FactoryLoader client_loader("client");
+	const char* error = "unexpected exception";
+	try
+	{
+		error = InstallHooks();
+	}
+	catch (...)
+	{
+	}
 
-	/*
-	* Добавлена логика для безопасного завершения работы модуля в случае сбоя, чтобы избежать критических ошибок в игре.
-	* Убраны излишние локальные области видимости и заменены на более стабильное решение, упрощающее управление ресурсами.
-	*/
-	auto luaL_newstate_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "luaL_newstate");
-	if (!luaL_newstate_hk.Create(
-		reinterpret_cast<void*>(luaL_newstate_p),
-		reinterpret_cast<void*>(&luaL_newstate_detour)
-	))
+	if (error)
 	{
-		LUA->ThrowError("unable to create detour for luaL_newstate");
-	};
-
-	auto luaL_loadbufferx_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "luaL_loadbufferx");
-	if (!lua_loadbufferex_hk.Create(
-		reinterpret_cast<void*>(luaL_loadbufferx_p),
-		reinterpret_cast<void*>(&luaL_loadbufferex_detour)
-	))
-	{
-		LUA->ThrowError("unable to create detour for luaL_loadbufferx");
-	};
-
-	auto lua_close_p = SymFinder.FindSymbol(lua_shared_loader.GetModule(), "lua_close");
-	if (!luaL_closestate_hk.Create(
-		reinterpret_cast<void*>(lua_close_p),
-		reinterpret_cast<void*>(&luaL_closestate_detour)
-	))
-	{
-		LUA->ThrowError("unable to create detour for lua_close");
-	};
-
-	if (!luaL_closestate_hk.Enable())
-	{
-		LUA->ThrowError("unable to enable detour for lua_close");
-	};
-
-	/*
-	* Использование современного STL-контейнера для удобства работы с сигнатурами в связке с SymbolFinder.
-	* Контейнер автоматически освобождает память по завершению жизненного цикла функции.
-	*/
-	const std::vector<uint8_t> lua_initclf_sign
-#ifdef CHROMIUM
-#ifdef ARCHITECTURE_X86_64
-	{
-		0x48, 0x89, 0x5C, 0x24, 0x2A, 0x48, 0x89, 0x74, 0x24, 0x2A, 0x57, 0x48,
-		0x83, 0xEC, 0x2A, 0x48, 0x8B, 0x05, 0x2A, 0x2A, 0x2A, 0x2A, 0x48, 0x33,
-		0xC4, 0x48, 0x89, 0x44, 0x24, 0x2A, 0x48, 0x8B, 0xF1
-	};
-#elif ARCHITECTURE_X86
-	{
-		0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2A, 0x53, 0x68, 0x2A, 0x2A, 0x2A, 0x2A,
-			0x8B, 0xD9, 0xFF, 0x15
-	};
-#endif
-#else
-	{
-		;
-	};
-#endif
-
-	auto lua_initclf = SymFinder.FindPattern(client_loader.GetModule(), lua_initclf_sign.data(), lua_initclf_sign.size());
-	if (!lua_initclf)
-	{
-		LUA->ThrowError("failed to dereference lua_initclf");
-	};
-
-	if (!lua_initcl_hk.Create(reinterpret_cast<void*>(lua_initclf), reinterpret_cast<void*>(&lua_initcl_detour)))
-	{
-		LUA->ThrowError("unable to create detour for lua_initclf");
-	};
-
-	if (!lua_initcl_hk.Enable())
-	{
-		LUA->ThrowError("unable to enable detour for lua_initclf");
-	};
+		Color errc(255, 100, 100, 255);
+		ConColorMsg(errc, "EGSM: not active: %s\n", error);
+	}
 
 	ConColorMsg(msgc, "----------------------\n");
 
