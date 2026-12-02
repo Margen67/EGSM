@@ -1099,8 +1099,13 @@ namespace ShaderLib
 	MK_CV(mat_drawwater)
 	MK_CV(r_drawtranslucentworld);
 
+	// Debug flags (BeginDepthPass argument, from egsm_depthpass_skip): 1 = leave mat_drawwater and
+	// r_drawtranslucentworld alone, 2 = don't force the studio render depth override.
+	static int g_nDepthPassFlags = 0;
+
 	LUA_LIB_FUNCTION(shaderlib, BeginDepthPass)
 	{
+		g_nDepthPassFlags = LUA->IsType(1, GarrysMod::Lua::Type::Number) ? (int)LUA->GetNumber(1) : 0;
 		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
 		
 		pMatRenderContext->PushRenderTargetAndViewport(egsm_fuckofffog);
@@ -1117,10 +1122,16 @@ namespace ShaderLib
 		pMatRenderContext->ClearColor4ub(0, 0, 0, 0);
 		pMatRenderContext->PopRenderTargetAndViewport();
 
-		g_pStudioRender->ForcedMaterialOverride(NULL, OVERRIDE_SSAO_DEPTH_WRITE);
+		if (!(g_nDepthPassFlags & 2))
+		{
+			g_pStudioRender->ForcedMaterialOverride(NULL, OVERRIDE_SSAO_DEPTH_WRITE);
+		}
 
-		SET_CV(mat_drawwater);
-		SET_CV(r_drawtranslucentworld);
+		if (!(g_nDepthPassFlags & 1))
+		{
+			SET_CV(mat_drawwater);
+			SET_CV(r_drawtranslucentworld);
+		}
 
 		bDepthPass = true;
 		return 0;
@@ -1132,8 +1143,11 @@ namespace ShaderLib
 		g_pStudioRender->ForcedMaterialOverride(0);
 		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
 		pMatRenderContext->PopRenderTargetAndViewport();
-		RES_CV(mat_drawwater);
-		RES_CV(r_drawtranslucentworld);
+		if (!(g_nDepthPassFlags & 1))
+		{
+			RES_CV(mat_drawwater);
+			RES_CV(r_drawtranslucentworld);
+		}
 		bDepthPass = false;
 		return 0;
 	}
@@ -1219,10 +1233,14 @@ namespace ShaderLib
 
 	IMaterial* transpMat = NULL;
 	IMaterial* depthMat = NULL;
+	// The older engine ABI (the dev branch, which only has VEngineCvar004) has an IKeyValuesSystem without
+	// GetSymbolForStringCaseSensitive, which the SDK's KeyValues constructor calls through its vtable:
+	// constructing a KeyValues there crashes the game.
+	bool g_bLegacyEngine = false;
 
 	Define_method_Hook(void, CMatRenderContextBase_Bind, void*, IMaterial* mat, void* data)
 	{
-		if (bDepthPass && strcmp(mat->GetShaderName(), "DepthWrite") != 0)
+		if (bDepthPass && transpMat && strcmp(mat->GetShaderName(), "DepthWrite") != 0)
 		{
 			CMatRenderContextBase_Bind_trampoline()(_this, transpMat, NULL);
 			return;
@@ -1402,7 +1420,7 @@ namespace ShaderLib
 		g_pCVar = icvar_loader.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
 		// Some branches (dev) only provide the older version. The functions used here (FindVar)
 		// sit at the same place in both.
-		if (!g_pCVar) { g_pCVar = icvar_loader.GetInterface<ICvar>("VEngineCvar004"); }
+		if (!g_pCVar) { g_pCVar = icvar_loader.GetInterface<ICvar>("VEngineCvar004"); g_bLegacyEngine = g_pCVar != nullptr; }
 
 		if (!g_pShaderShadow) { ShaderLibInitError("IShaderShadow == NULL"); }
 		if (!g_pShaderDevice) { ShaderLibInitError("IShaderDevice == NULL"); }
@@ -1583,21 +1601,28 @@ namespace ShaderLib
 			}
 		}
 
+		if (!g_bLegacyEngine)
 		{
-			auto pVMTKeyValues = new KeyValues("UnlitGeneric");
-			pVMTKeyValues->SetString("$basetexture", "color/white");
-			pVMTKeyValues->SetFloat("$alpha", 0);
-			transpMat = g_pMaterialSystem->CreateMaterial("egsm/transpmat", pVMTKeyValues);
-			transpMat->IncrementReferenceCount();
+			{
+				auto pVMTKeyValues = new KeyValues("UnlitGeneric");
+				pVMTKeyValues->SetString("$basetexture", "color/white");
+				pVMTKeyValues->SetFloat("$alpha", 0);
+				transpMat = g_pMaterialSystem->CreateMaterial("egsm/transpmat", pVMTKeyValues);
+				transpMat->IncrementReferenceCount();
+			}
+			{
+				auto pVMTKeyValues = new KeyValues("DepthWrite");
+				pVMTKeyValues->SetString("$basetexture", "color/white");
+				pVMTKeyValues->SetInt("$no_fullbright", 1);
+				pVMTKeyValues->SetInt("$$color_depth", 1);
+				pVMTKeyValues->SetInt("$alpha_test", 0);
+				depthMat = g_pMaterialSystem->CreateMaterial("egsm/depthpmat", pVMTKeyValues);
+				depthMat->IncrementReferenceCount();
+			}
 		}
+		else
 		{
-			auto pVMTKeyValues = new KeyValues("DepthWrite");
-			pVMTKeyValues->SetString("$basetexture", "color/white");
-			pVMTKeyValues->SetInt("$no_fullbright", 1);
-			pVMTKeyValues->SetInt("$$color_depth", 1);
-			pVMTKeyValues->SetInt("$alpha_test", 0);
-			depthMat = g_pMaterialSystem->CreateMaterial("egsm/depthpmat", pVMTKeyValues);
-			depthMat->IncrementReferenceCount();
+			ConColorMsg(Color(255, 200, 100, 255), "ShaderLib: older engine, skipping the KeyValues based materials\n");
 		}
 		mat_drawwater = g_pCVar->FindVar("mat_drawwater");
 		r_drawtranslucentworld = g_pCVar->FindVar("r_drawtranslucentworld");

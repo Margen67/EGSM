@@ -76,7 +76,7 @@ local function PreDrawEffectsHK()
 		WorldMaterialOverride( depthWriteMat )
 		ModelMaterialOverride( depthWriteMat )
 		
-		BeginDepthPass()
+		BeginDepthPass(math.floor(skip / 4))
 			rClear(0,0,0,0) 
 			
 			rClear(0,0,0,0)
@@ -95,7 +95,7 @@ local function PreDrawEffectsHK()
 		bDepthPass = false
 	end
 	
-	if skip < 2 then
+	if skip % 4 < 2 then
 		render.PushRenderTarget(resolvedDepthRT)
 			render.Clear(0,0,0,0, true, true)
 			render.SetMaterial(fixResolvedfullframedepthMat)
@@ -108,7 +108,7 @@ local zero_vec = Vector(0,0,0)
 local min,max = zero_vec, zero_vec
 
 function shaderlib.__INIT()
-	skipCV = CreateClientConVar and CreateClientConVar("egsm_depthpass_skip", "0", false, false, "EGSM debug: 1 = skip the depth render, 2 = skip the resolved depth fix, 3 = skip both")
+	skipCV = CreateClientConVar and CreateClientConVar("egsm_depthpass_skip", "0", false, false, "EGSM debug: add up: 1 = skip the depth render, 2 = skip the resolved depth fix, 4 = leave mat_drawwater/r_drawtranslucentworld alone, 8 = no studio depth override")
 	halo = halo
 	hRender = halo.Render
 	
