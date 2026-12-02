@@ -1285,7 +1285,14 @@ namespace ShaderLib
 		CViewRender_DetermineWaterRenderInfo_trampoline()(_this, idc, info);
 		if (bDepthPass)
 		{
-			//info.m_bCheapWater = false;
+			// The depth pass re-renders the scene from NeedsDepthPass, after the main view has
+			// already rendered its water reflection and refraction textures. With the depth
+			// materials forced, that second render would overwrite those textures with depth
+			// output, breaking the real water that is drawn afterwards (flickering, wrong
+			// reflections). The water surface is not drawn during the depth pass, so it needs none.
+			info.m_bReflect = false;
+			info.m_bRefract = false;
+			info.m_bReflectEntities = false;
 		}
 	}
 
