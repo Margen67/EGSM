@@ -24,6 +24,7 @@ extern IMaterialSystemHardwareConfig* g_pHardwareConfig;
 
 namespace ShaderLib
 {
+	IMatRenderContext* MS_GetRenderContext();
 	static CShaderManager* g_pShaderManager = NULL;
 	extern IShaderAPI* g_pShaderApi;
 	int  MenuInit(GarrysMod::Lua::ILuaBase* LUA);
@@ -752,8 +753,7 @@ namespace ShaderLib
 				}
 
 			}
-			CMatRenderContextPtr pRenderContext(g_pMaterialSystem);
-			auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
+			auto pMatRenderContext = MS_GetRenderContext();
 
 			bool isWaterPass = false;
 			auto rt = pMatRenderContext->GetRenderTarget();

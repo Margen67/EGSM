@@ -177,18 +177,53 @@ namespace ShaderLib
 		return 0;
 	}
 
+
+	// The older (dev) engine's IMaterialSystem has 4 fewer virtual methods before BeginRenderTargetAllocation
+	// than the SDK header, so those slots are shifted by 4 there.
+	extern bool g_bLegacyEngine;
+	template<typename Fn> static Fn MatSysSlot(int sdkIndex)
+	{
+		int idx = g_bLegacyEngine ? sdkIndex - 4 : sdkIndex;
+		return (Fn)(*(void***)g_pMaterialSystem)[idx];
+	}
+	static ITexture* MS_FindTexture(const char* name, const char* group)
+	{
+		if (!g_bLegacyEngine) return g_pMaterialSystem->FindTexture(name, group);
+		return MatSysSlot<ITexture*(__fastcall*)(void*, const char*, const char*, bool, int)>(83)(g_pMaterialSystem, name, group, true, 0);
+	}
+	IMatRenderContext* MS_GetRenderContext()
+	{
+		if (!g_bLegacyEngine) return g_pMaterialSystem->GetRenderContext();
+		return MatSysSlot<IMatRenderContext*(__fastcall*)(void*)>(110)(g_pMaterialSystem);
+	}
+	static void MS_BeginRT()
+	{
+		if (!g_bLegacyEngine) { g_pMaterialSystem->BeginRenderTargetAllocation(); return; }
+		MatSysSlot<void(__fastcall*)(void*)>(86)(g_pMaterialSystem);
+	}
+	static void MS_EndRT()
+	{
+		if (!g_bLegacyEngine) { g_pMaterialSystem->EndRenderTargetAllocation(); return; }
+		MatSysSlot<void(__fastcall*)(void*)>(87)(g_pMaterialSystem);
+	}
+	static ITexture* MS_CreateRT(const char* name, int w, int h, RenderTargetSizeMode_t sm, ImageFormat fmt, MaterialRenderTargetDepth_t d, unsigned tf, unsigned rf)
+	{
+		if (!g_bLegacyEngine) return g_pMaterialSystem->CreateNamedRenderTargetTextureEx2(name, w, h, sm, fmt, d, tf, rf);
+		return MatSysSlot<ITexture*(__fastcall*)(void*, const char*, int, int, RenderTargetSizeMode_t, ImageFormat, MaterialRenderTargetDepth_t, unsigned, unsigned)>(91)(g_pMaterialSystem, name, w, h, sm, fmt, d, tf, rf);
+	}
+
 	LUA_LIB_FUNCTION(shaderlib, PushRenderTargetAndViewport)
 	{
-		CMatRenderContextPtr pRenderContext(g_pMaterialSystem);
+		auto pRenderContext = MS_GetRenderContext();
 	
 		if (!LUA->IsType(1, GarrysMod::Lua::Type::String) || !LUA->IsType(2, GarrysMod::Lua::Type::String)) { LUA->ThrowError("texture names must be strings"); }
 		const char* name_color = LUA->GetString(1); // color tex
-		ITexture* color_tex = g_pMaterialSystem->FindTexture(name_color, TEXTURE_GROUP_RENDER_TARGET);
+		ITexture* color_tex = MS_FindTexture(name_color, TEXTURE_GROUP_RENDER_TARGET);
 		if (!color_tex || color_tex->IsError()) { LUA->ThrowError("provided color texture doens't exist"); }
 		if (!color_tex->IsRenderTarget()) { LUA->ThrowError("provided color texture is not a render target"); }
 	
 		const char* name_depth = LUA->GetString(2); // depth tex
-		ITexture* depth_tex = g_pMaterialSystem->FindTexture(name_depth, TEXTURE_GROUP_RENDER_TARGET);
+		ITexture* depth_tex = MS_FindTexture(name_depth, TEXTURE_GROUP_RENDER_TARGET);
 		if (!depth_tex || depth_tex->IsError()) { LUA->ThrowError("provided depth texture doens't exist"); }
 		if (!depth_tex->IsRenderTarget()) { LUA->ThrowError("provided depth texture is not a render target"); }
 	
@@ -204,7 +239,7 @@ namespace ShaderLib
 	
 	LUA_LIB_FUNCTION(shaderlib, PopRenderTargetAndViewport)
 	{
-		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
+		auto pMatRenderContext = MS_GetRenderContext();
 		pMatRenderContext->PopRenderTargetAndViewport();
 		return 0;
 	}
@@ -1069,7 +1104,7 @@ namespace ShaderLib
 			}
 			return;
 		}
-		auto tex = g_pMaterialSystem->FindTexture(name, TEXTURE_GROUP_RENDER_TARGET);
+		auto tex = MS_FindTexture(name, TEXTURE_GROUP_RENDER_TARGET);
 
 		if (!tex || tex->IsError()) { LUA->ThrowError("provided texture doens't exist"); }
 		if (!tex->IsRenderTarget()) { LUA->ThrowError("provided texture is not a render target"); }
@@ -1107,7 +1142,7 @@ namespace ShaderLib
 	LUA_LIB_FUNCTION(shaderlib, BeginDepthPass)
 	{
 		g_nDepthPassFlags = LUA->IsType(1, GarrysMod::Lua::Type::Number) ? (int)LUA->GetNumber(1) : 0;
-		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
+		auto pMatRenderContext = MS_GetRenderContext();
 		
 		pMatRenderContext->PushRenderTargetAndViewport(egsm_fuckofffog);
 		pMatRenderContext->ClearBuffers(true, true, true);
@@ -1142,7 +1177,7 @@ namespace ShaderLib
 	{
 
 		g_pStudioRender->ForcedMaterialOverride(0);
-		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
+		auto pMatRenderContext = MS_GetRenderContext();
 		pMatRenderContext->PopRenderTargetAndViewport();
 		if (!(g_nDepthPassFlags & 1))
 		{
@@ -1365,7 +1400,7 @@ namespace ShaderLib
 
 	Define_method_Hook(void, CSkyboxView_Draw, CSkyboxView*)
 	{
-		auto pMatRenderContext = g_pMaterialSystem->GetRenderContext();
+		auto pMatRenderContext = MS_GetRenderContext();
 		if (bDepthPass)
 		{
 			skybox_origin = _this->m_pSky3dParams->origin;
@@ -1648,35 +1683,35 @@ namespace ShaderLib
 
 	void LuaInit(GarrysMod::Lua::ILuaBase* LUA)
 	{
-		g_pMaterialSystem->BeginRenderTargetAllocation();
+		MS_BeginRT();
 		
-		g_DepthTex = g_pMaterialSystem->CreateNamedRenderTargetTextureEx2("_rt_WPNDepth", 1, 1,
+		g_DepthTex = MS_CreateRT("_rt_WPNDepth", 1, 1,
 			RT_SIZE_FULL_FRAME_BUFFER, IMAGE_FORMAT_RGBA32323232F, MATERIAL_RT_DEPTH_SHARED,
 			TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT | TEXTUREFLAGS_POINTSAMPLE,
 			CREATERENDERTARGETFLAGS_NOEDRAM);
 		g_DepthTex->IncrementReferenceCount();
 
-		g_NormalsTex = g_pMaterialSystem->CreateNamedRenderTargetTextureEx2("_rt_Normals", 1, 1,
+		g_NormalsTex = MS_CreateRT("_rt_Normals", 1, 1,
 			RT_SIZE_FULL_FRAME_BUFFER, IMAGE_FORMAT_RGBA32323232F, MATERIAL_RT_DEPTH_SHARED,
 			TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT | TEXTUREFLAGS_POINTSAMPLE,
 			CREATERENDERTARGETFLAGS_NOEDRAM);
 		g_NormalsTex->IncrementReferenceCount();
 
-		skyboxrt = g_pMaterialSystem->CreateNamedRenderTargetTextureEx2("egsm_skyboxrt", 1, 1,
+		skyboxrt = MS_CreateRT("egsm_skyboxrt", 1, 1,
 			RT_SIZE_FULL_FRAME_BUFFER, IMAGE_FORMAT_I8, MATERIAL_RT_DEPTH_SHARED,
 			TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT | TEXTUREFLAGS_POINTSAMPLE,
 			CREATERENDERTARGETFLAGS_NOEDRAM);
 		skyboxrt->IncrementReferenceCount();
 
 
-		egsm_fuckofffog = g_pMaterialSystem->CreateNamedRenderTargetTextureEx2("egsm_fuckofffog", 1, 1,
+		egsm_fuckofffog = MS_CreateRT("egsm_fuckofffog", 1, 1,
 			RT_SIZE_FULL_FRAME_BUFFER, IMAGE_FORMAT_I8, MATERIAL_RT_DEPTH_SHARED,
 			TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT | TEXTUREFLAGS_POINTSAMPLE,
 			CREATERENDERTARGETFLAGS_NOEDRAM);
 		egsm_fuckofffog->IncrementReferenceCount();
 
 
-		g_pMaterialSystem->EndRenderTargetAllocation();
+		MS_EndRT();
 
 
 		LUA->PushSpecial(SPECIAL_GLOB);
