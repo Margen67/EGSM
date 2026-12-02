@@ -188,32 +188,48 @@ static const char* InstallHooks()
 		return "lua_shared symbols not found";
 
 	/*
-	* Signature of the client's lua_initcl (CLuaGamemode / client Lua init) per architecture.
-	* Non-chromium builds have none.
+	* Signatures of CLuaManager::Startup in client.dll ("Clientside Lua startup!"), one per known
+	* client binary, tried in order. 0x2A is a wildcard. Non-chromium builds have none.
 	*/
-	const std::vector<uint8_t> lua_initclf_sign
+	const std::vector<std::vector<uint8_t>> lua_initclf_signs
 #ifdef CHROMIUM
 #ifdef ARCHITECTURE_X86_64
 	{
-		0x48, 0x89, 0x5C, 0x24, 0x2A, 0x48, 0x89, 0x74, 0x24, 0x2A, 0x57, 0x48,
-		0x83, 0xEC, 0x2A, 0x48, 0x8B, 0x05, 0x2A, 0x2A, 0x2A, 0x2A, 0x48, 0x33,
-		0xC4, 0x48, 0x89, 0x44, 0x24, 0x2A, 0x48, 0x8B, 0xF1
+		// x86-64 branch: stack cookie in the prologue.
+		{
+			0x48, 0x89, 0x5C, 0x24, 0x2A, 0x48, 0x89, 0x74, 0x24, 0x2A, 0x57, 0x48,
+			0x83, 0xEC, 0x2A, 0x48, 0x8B, 0x05, 0x2A, 0x2A, 0x2A, 0x2A, 0x48, 0x33,
+			0xC4, 0x48, 0x89, 0x44, 0x24, 0x2A, 0x48, 0x8B, 0xF1
+		},
+		// dev branch (client.dll build of 2026-11-28): push rsi; sub rsp; mov rsi, rcx; lea rcx, [string]; call [import]
+		{
+			0x40, 0x56, 0x48, 0x83, 0xEC, 0x2A, 0x48, 0x8B, 0xF1, 0x48, 0x8D, 0x0D,
+			0x2A, 0x2A, 0x2A, 0x2A, 0xFF, 0x15, 0x2A, 0x2A, 0x2A, 0x2A, 0xE8
+		}
 	};
 #elif ARCHITECTURE_X86
 	{
-		0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2A, 0x53, 0x68, 0x2A, 0x2A, 0x2A, 0x2A,
+		{
+			0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2A, 0x53, 0x68, 0x2A, 0x2A, 0x2A, 0x2A,
 			0x8B, 0xD9, 0xFF, 0x15
+		}
 	};
 #endif
 #else
 	{
-		;
 	};
 #endif
 
-	auto lua_initclf = SymFinder.FindPattern(client_loader.GetModule(), lua_initclf_sign.data(), lua_initclf_sign.size());
+	void* lua_initclf = nullptr;
+	for (const auto& sign : lua_initclf_signs)
+	{
+		lua_initclf = reinterpret_cast<void*>(SymFinder.FindPattern(client_loader.GetModule(), sign.data(), sign.size()));
+		if (lua_initclf)
+			break;
+	}
+
 	if (!lua_initclf)
-		return "client.dll lua_initcl signature not found (this client binary is not supported)";
+		return "client.dll CLuaManager::Startup signature not found (this client binary is not supported)";
 
 	if (!luaL_newstate_hk.Create(reinterpret_cast<void*>(luaL_newstate_p), reinterpret_cast<void*>(&luaL_newstate_detour)))
 		return "unable to create detour for luaL_newstate";
@@ -221,7 +237,7 @@ static const char* InstallHooks()
 		return "unable to create detour for luaL_loadbufferx";
 	if (!luaL_closestate_hk.Create(reinterpret_cast<void*>(lua_close_p), reinterpret_cast<void*>(&luaL_closestate_detour)))
 		return "unable to create detour for lua_close";
-	if (!lua_initcl_hk.Create(reinterpret_cast<void*>(lua_initclf), reinterpret_cast<void*>(&lua_initcl_detour)))
+	if (!lua_initcl_hk.Create(lua_initclf, reinterpret_cast<void*>(&lua_initcl_detour)))
 		return "unable to create detour for lua_initcl";
 
 	if (!luaL_closestate_hk.Enable())
