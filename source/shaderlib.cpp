@@ -194,7 +194,7 @@ namespace ShaderLib
 	IMatRenderContext* MS_GetRenderContext()
 	{
 		if (!g_bLegacyEngine) return g_pMaterialSystem->GetRenderContext();
-		return MatSysSlot<IMatRenderContext*(__fastcall*)(void*)>(110)(g_pMaterialSystem);
+		return MatSysSlot<IMatRenderContext*(__fastcall*)(void*)>(102)(g_pMaterialSystem);
 	}
 	static void MS_BeginRT()
 	{
